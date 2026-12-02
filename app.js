@@ -73,17 +73,18 @@ const memberName=id=>(members[id]&&members[id].name)||(me&&id===me.uid?(me.displ
 const randId=n=>{const a='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';const r=crypto.getRandomValues(new Uint8Array(n));return [...r].map(x=>a[x%a.length]).join('')};
 
 /* asistencia */
-const ATT=[['P','Presente','ok'],['T','Llegó tarde','amber'],['JE','Justificada · enfermedad','acc'],['JT','Justificada · trabajo','acc'],['JS','Justificada · estudio','acc'],['JP','Justificada · permiso del CT','acc'],['JV','Justificada · viaje','acc'],['JN','Justificada · selección','acc'],['JO','Justificada · otra','acc'],['I','Injustificada','warn'],['L','Lesionado','']];
-const isAbs=v=>!!v&&v!=='P'&&v!=='T'&&v!=='L';
+const ATT=[['P','Presente','ok'],['D','Diferenciado','ok'],['T','Llegó tarde','amber'],['JE','Justificada · enfermedad','acc'],['JT','Justificada · trabajo','acc'],['JS','Justificada · estudio','acc'],['JP','Justificada · permiso del CT','acc'],['JV','Justificada · viaje','acc'],['JN','Justificada · selección','acc'],['JO','Justificada · otra','acc'],['I','Injustificada','warn'],['L','Lesionado','']];
+const isPres=v=>v==='P'||v==='T'||v==='D';
+const isAbs=v=>!!v&&!isPres(v)&&v!=='L';
 const ATT_LABEL=Object.fromEntries(ATT.map(a=>[a[0],a[1]]));
 const attMap=s=>{if(s.att&&typeof s.att==='object')return s.att;if(Array.isArray(s.attendance)){const m={};s.attendance.forEach(id=>m[id]='P');return m}return null};
 const hasAtt=s=>{const m=attMap(s);return !!(m&&Object.keys(m).length)};
 function attStats(pid,sessions){
- const c={P:0,T:0,JE:0,JT:0,JS:0,JP:0,JV:0,JN:0,JO:0,I:0,L:0,n:0,J:0,late:0};
+ const c={P:0,D:0,T:0,JE:0,JT:0,JS:0,JP:0,JV:0,JN:0,JO:0,I:0,L:0,n:0,J:0,late:0};
  sessions.forEach(s=>{if(s.cancel)return;const m=attMap(s);if(!m||!m[pid])return;c[m[pid]]=(c[m[pid]]||0)+1;c.n++;if(m[pid][0]==='J')c.J++;if(m[pid]==='T'&&s.late&&isNum(s.late[pid]))c.late+= +s.late[pid]});
- const base=c.n-c.L;c.pct=base>0?Math.round((c.P+c.T)/base*100):null;return c;
+ const base=c.n-c.L;c.pct=base>0?Math.round((c.P+c.D+c.T)/base*100):null;return c;
 }
-function sessGroupPct(s){if(s.cancel)return null;const m=attMap(s);if(!m)return null;const v=Object.values(m);const base=v.filter(x=>x!=='L').length;if(!base)return null;return v.filter(x=>x==='P'||x==='T').length/base}
+function sessGroupPct(s){if(s.cancel)return null;const m=attMap(s);if(!m)return null;const v=Object.values(m);const base=v.filter(x=>x!=='L').length;if(!base)return null;return v.filter(x=>isPres(x)).length/base}
 const inLastDays=(d,n)=>{const t=today();return d&&daysBetween(d,t)>=0&&daysBetween(d,t)<n};
 
 /* planificación */
@@ -241,7 +242,9 @@ const SCHEMA={
   {k:'type',l:'Tipo',t:'select',opts:['Campo','Táctico','Técnico','Físico','Gimnasio','Regenerativo','Readaptación','Pre-partido','Amistoso'],req:1},
   {k:'group',l:'Para quién',t:'sgroup',full:1},
   {k:'duration',l:'Duración total (min)',t:'number',min:5,max:300,hint:'Si lo dejás vacío, se suma el tiempo de las tareas.'},
-  {k:'space',l:'Espacio',t:'text',full:1,ph:'Ej: cancha 1 completa, media cancha, gimnasio'},
+  {k:'meters',l:'Metros totales (aprox.)',t:'number',min:0,max:30000,hint:'Opcional: volumen de carrera de la sesión.'},
+  {k:'metMeters',l:'Metros metabólicos',t:'number',min:0,max:30000,hint:'Opcional: lo que fue trabajo de resistencia o intermitente.'},
+  {k:'space',l:'Espacio',t:'text',full:1,ph:'Ej: cancha 1 completa, media cancha, gimnasio',list:()=>spaceNames()},
   {k:'focus',l:'Objetivo general',t:'text',full:1,ph:'Ej: salida desde el fondo ante presión alta'},
   {k:'objectives',l:'Objetivos específicos',t:'textarea',full:1,hint:'Uno por línea.',ph:'Mejorar la circulación por fuera\nAtaque al espacio del 9'},
   {k:'materials',l:'Materiales',t:'textarea',full:1,hint:'Uno por línea.',ph:'20 conos\n12 pelotas\n2 juegos de pecheras'},
@@ -344,7 +347,7 @@ const ROWDEF={
   {c:'part',l:'Parte',t:'select',opts:PARTS},
   {c:'time',l:'Tiempo (min)',t:'number'},
   {c:'name',l:'Nombre de la tarea',t:'text',w:'full',ph:'Ej: Rondo 4v2'},
-  {c:'space',l:'Espacio',t:'text',ph:'Ej: 30×20 m'},
+  {c:'space',l:'Espacio',t:'text',ph:'Ej: Cancha 3 o 30×20 m'},
   {c:'org',l:'Organización',t:'text',ph:'Ej: 3 grupos de 6'},
   {c:'np',l:'Jugadores de campo',t:'number',ph:'Para los m² por jugador'},
   {c:'spec',l:'Parecido al partido (1 a 10)',t:'select',opts:['','1','2','3','4','5','6','7','8','9','10'],blank:'Estimar solo'},
@@ -427,7 +430,7 @@ function pendings(NUM){
  if(lastS){
   const got=rpesOf(lastS.date).filter(c=>c.activity!=='Gimnasio');
   if(S.checkins.length){
-   const m=attMap(lastS);const exp=m?Object.keys(m).filter(id=>(m[id]==='P'||m[id]==='T')&&pl(id)):S.players.filter(p=>availability(p.id)[0]==='Disponible'&&(!sGroup(lastS)||sGroup(lastS).includes(p.id))).map(p=>p.id);
+   const m=attMap(lastS);const exp=m?Object.keys(m).filter(id=>(isPres(m[id]))&&pl(id)):S.players.filter(p=>availability(p.id)[0]==='Disponible'&&(!sGroup(lastS)||sGroup(lastS).includes(p.id))).map(p=>p.id);
    const have=new Set(got.map(c=>c.player));const miss=exp.filter(id=>!have.has(id));
    if(miss.length)out.push({txt:`${miss.length} ${plural(miss.length,'jugador no cargó','jugadores no cargaron')} el RPE de la sesión del ${sd(lastS)}`,names:miss.map(plName),act:'tab',k:'well',btn:'Ir a Bienestar'});
   }else if(!isNum(lastS.rpe))out.push({txt:`Falta el RPE de la sesión del ${sd(lastS)}`,act:'att',id:lastS.id,btn:'Cargar RPE'});
@@ -524,7 +527,7 @@ function attPctFor(id){return attStats(id,S.sessions.filter(s=>inLastDays(s.date
 function sessRow(s,NUM){
  if(s.cancel)return `<div class="row r-std click cx" data-act="sheet" data-id="${s.id}">${dateCell(s.date)}<div class="main"><div class="t"><span class="pill">Suspendida</span> <span class="cx-t">${esc(s.type||'Sesión')}</span>${s.time?` <span class="mono" style="color:var(--muted);font-weight:400">${esc(s.time)}</span>`:''}</div><div class="m"><span>${esc(cxLong(s.cancel))}</span>${s.cancelNote?`<span>${esc(s.cancelNote)}</span>`:''}<span>Suspendida por ${esc(pname(s.cancelBy))} · ${ago(s.cancelAt)}</span></div></div>
  <div class="side"><div class="acts"><button class="btn ghost sm" type="button" data-act="cxundo" data-id="${s.id}">Reactivar</button></div></div></div>`;
- const L=load(s);const m=attMap(s);const v=m?Object.values(m):[];const pres=v.filter(x=>x==='P'||x==='T').length;const mc=microOf(s.date);const dur=sessDuration(s);const nt=sessTasks(s).length;
+ const L=load(s);const m=attMap(s);const v=m?Object.values(m):[];const pres=v.filter(x=>isPres(x)).length;const mc=microOf(s.date);const dur=sessDuration(s);const nt=sessTasks(s).length;
  return `<div class="row r-std click" data-act="sheet" data-id="${s.id}">${dateCell(s.date)}<div class="main"><div class="t"><span class="snum">N° ${NUM[s.id]}</span> ${esc(s.type||'Sesión')}${mdCode(s.date)?` <span class="pill ${mdCode(s.date).startsWith('MD+')?'':'acc'} md-tag">${mdCode(s.date)}</span>`:''}${s.time?` <span class="mono" style="color:var(--muted);font-weight:400">${esc(s.time)}</span>`:''}</div><div class="m">${s.focus?`<span>${esc(s.focus)}</span>`:''}${mc?`<span>MC ${microNum(mc)}${mc.type?' · '+esc(mc.type):''}</span>`:''}${nt?`<span>${nt} tarea${nt>1?'s':''}</span>`:''}${sGroup(s)?`<span>Grupo de ${sGroup(s).length}</span>`:''}${s.movedFrom?`<span>Pasada del ${DOW[parse(s.movedFrom).getDay()]} ${fd(s.movedFrom)}</span>`:''}${byline(s)}</div></div>
  <div class="side"><div class="figs">${dur?`<div class="fig"><div class="n">${dur}</div><div class="l">min</div></div>`:''}${isNum(s.rpe)?`<div class="fig"><div class="n">${+s.rpe}</div><div class="l">RPE</div></div>`:''}${L!=null?`<div class="fig"><div class="n">${L}</div><div class="l">carga</div></div>`:''}${(x=>x?`<div class="fig" title="Parecido al partido, de 1 a 10"><div class="n">${nf1(x.v)}</div><div class="l">esp.</div></div>`:'')(sessSpec(s))}${v.length?`<div class="fig"><div class="n">${pres}/${v.length}</div><div class="l">presentes</div></div>`:''}</div>
  <div class="acts"><button class="btn ghost sm" type="button" data-act="att" data-id="${s.id}">Asistencia</button><button class="btn ghost sm" type="button" data-act="big" data-id="${s.id}">Pantalla grande</button></div></div></div>`;
@@ -938,6 +941,8 @@ function vConfig(){
  {const ss=club.season||{};const hist=Array.isArray(club.seasons)?club.seasons:[];
  h+=`<div class="panel"><h3>Temporada</h3><div class="body" style="display:grid;gap:12px">${admin?`<form id="seasFrm" class="form" novalidate><div class="fld"><label for="ss_name">Nombre</label><input id="ss_name" value="${esc(ss.name||'')}" placeholder="Ej: Temporada 2027"></div><div class="fld"><label for="ss_start">Empieza</label><input id="ss_start" type="date" value="${esc(ss.start||'')}"></div><div class="fld"><label for="ss_end">Termina</label><input id="ss_end" type="date" value="${esc(ss.end||'')}"></div><div class="fld"><label for="ss_pre">Empieza la próxima pretemporada</label><input id="ss_pre" type="date" value="${esc(club.preStart||'')}"><span class="hint">Para la cuenta regresiva del Resumen.</span></div><p class="full g-sub" style="margin:0">Desde esta fecha se cuentan las estadísticas de partidos, lesiones y jugadores. Si no la ponés, se toma el inicio del primer mesociclo (${fdy(sortStart(S.mesos)[0]?sortStart(S.mesos)[0].start:addDays(today(),-365))}).</p><div class="formacts"><button class="btn" type="button" data-act="seasclose">Cierre de temporada</button><button class="btn" type="button" data-act="seasnew">Empezar temporada nueva</button><button class="btn primary" type="submit">Guardar</button></div></form>`:`<div class="mini"><div><span style="color:var(--muted)">Desde</span><span>${fdy(seasonStart())}</span></div></div>`}
  ${hist.length?`<div><span class="lb">Temporadas anteriores</span><div class="list">${hist.map((x,i)=>`<div class="row r-std"><div class="main"><div class="t">${esc(x.name||'Temporada')}</div><div class="m"><span>${fdy(x.start)} al ${fdy(x.end)}</span></div></div><div class="acts"><button class="btn ghost sm" type="button" data-act="backup" data-from="${x.start}" data-to="${x.end}">Descargar copia</button></div></div>`).join('')}</div></div>`:''}</div></div>`;}
+ // Espacios del club
+ {const L=clubSpaces();h+=`<div class="panel"><h3>Espacios del club <small>${L.length}</small></h3><div class="body" style="display:grid;gap:10px">${L.length?`<div class="tablewrap" style="border-radius:10px"><table><thead><tr><th>Espacio</th><th>Dónde</th><th>Para qué</th><th class="r">Medidas</th></tr></thead><tbody>${L.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.where||'')}</td><td>${esc(x.use||'')}</td><td class="r num">${esc(x.size||'')}</td></tr>`).join('')}</tbody></table></div>`:'<p class="g-sub" style="margin:0">Cargá las canchas y espacios con sus medidas: después los elegís en cada sesión y tarea, y la app calcula sola los m² por jugador.</p>'}${admin||true?`<div><button class="btn sm" type="button" data-act="spacesedit">${L.length?'Editar espacios':'Cargar espacios'}</button></div>`:''}</div></div>`;}
  // Ajustes generales
  {const g=gset();h+=`<div class="panel"><h3>Ajustes generales</h3><div class="body"><form id="genFrm" class="form" novalidate>
  <div class="fld full"><span class="lb">Días de entrenamiento</span>${dayChecks(g.trainDays,'data-genday')}</div>
@@ -1100,8 +1105,8 @@ function fieldHTML(f,v){
   if(!ps.length)return `<div class="fld full"><span class="lb">${f.l}</span><div class="hint">Primero cargá jugadores en Plantel.</div></div>`;
   return `<div class="fld full"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span class="lb">${f.l} · <span id="cnt_${f.k}">${sel.size}</span>/${ps.length}</span><span style="display:flex;gap:4px;flex-wrap:wrap">${f.k==='assigned'?`<button type="button" class="btn ghost sm" data-act="chk" data-k="${f.k}" data-mode="gym">Hacen gimnasio</button>${LINES.slice(0,4).map((l,i)=>`<button type="button" class="btn ghost sm" data-act="chk" data-k="${f.k}" data-mode="+line${i}">+ ${l}</button>`).join('')}<button type="button" class="btn ghost sm" data-act="chk" data-k="${f.k}" data-mode="+inj">+ Readaptación</button>`:''}<button type="button" class="btn ghost sm" data-act="chk" data-k="${f.k}" data-mode="avail">Disponibles</button><button type="button" class="btn ghost sm" data-act="chk" data-k="${f.k}" data-mode="all">Todos</button><button type="button" class="btn ghost sm" data-act="chk" data-k="${f.k}" data-mode="none">Ninguno</button></span></div>
   <div class="checks" data-group="${f.k}">${ps.map(p=>`<label><input type="checkbox" id="c_${f.k}_${p.id}" value="${p.id}" ${sel.has(p.id)?'checked':''}><span class="n">${isNum(p.number)?+p.number:''}</span>${esc(p.name)}</label>`).join('')}</div></div>`;}
- else {const list=f.list?`list="dl_${f.k}"`:'';
-  inp=`<input id="${id}" name="${f.k}" type="${f.t}" ${req} ${list} value="${esc(v)}" ${f.min!=null?`min="${f.min}"`:''} ${f.max!=null?`max="${f.max}"`:''} ${f.step?`step="${f.step}"`:''} placeholder="${esc(f.ph||'')}" ${f.t==='number'?'inputmode="decimal"':''}>${f.list?`<datalist id="dl_${f.k}">${f.list.map(o=>`<option value="${esc(o)}">`).join('')}</datalist>`:''}`;}
+ else {const LST=typeof f.list==='function'?f.list():f.list;const list=LST&&LST.length?`list="dl_${f.k}"`:'';
+  inp=`<input id="${id}" name="${f.k}" type="${f.t}" ${req} ${list} value="${esc(v)}" ${f.min!=null?`min="${f.min}"`:''} ${f.max!=null?`max="${f.max}"`:''} ${f.step?`step="${f.step}"`:''} placeholder="${esc(f.ph||'')}" ${f.t==='number'?'inputmode="decimal"':''}>${LST&&LST.length?`<datalist id="dl_${f.k}">${LST.map(o=>`<option value="${esc(o)}">`).join('')}</datalist>`:''}`;}
  return `<div class="fld${full}"><label for="${id}">${f.l}${f.req?' *':''}</label>${inp}${f.hint?`<span class="hint">${f.hint}</span>`:''}</div>`;
 }
 /* videos e imágenes de tareas y ejercicios */
@@ -1139,7 +1144,7 @@ function rowCard(key,r,i){
   else if(c.t==='textarea')inp=`<textarea id="${id}" data-c="${c.c}" rows="3">${esc(v)}</textarea>`;
   else if(c.t==='image')inp=imgField(id,v,c.c);
   else if(c.t==='url')inp=`<input id="${id}" data-c="${c.c}" type="url" inputmode="url" autocapitalize="off" value="${esc(v)}" placeholder="${esc(c.ph||'')}">`;
-  else inp=`<input id="${id}" data-c="${c.c}" type="${c.t==='number'?'number':'text'}" ${c.t==='number'?'inputmode="numeric" min="0"':''} value="${esc(v)}" placeholder="${esc(c.ph||'')}">`;
+  else inp=`<input id="${id}" data-c="${c.c}" type="${c.t==='number'?'number':'text'}" ${c.t==='number'?'inputmode="numeric" min="0"':''} ${c.c==='space'&&spaceNames().length?'list="dl_spaces"':''} value="${esc(v)}" placeholder="${esc(c.ph||'')}">`;
   return `<div class="fld${w}"><label for="${id}">${c.l}</label>${inp}</div>`}).join('')}</div></div>`;
 }
 function renumRows(box){box.querySelectorAll('[data-row] .rc-n').forEach((n,i)=>n.textContent=i+1)}
@@ -1319,7 +1324,7 @@ function openMicroSheet(id){
  <div class="sh-meta">${meta.map(m=>`<div><span class="k">${m[0]}</span><b>${esc(m[1])}</b></div>`).join('')}</div>
  ${c.focus?`<div class="sh-sec"><h4>Objetivo</h4><p style="margin:0">${esc(c.focus)}</p></div>`:''}
  ${areas.length?`<div class="sh-sec"><h4>Objetivos por área</h4><div class="sh-areas">${areas.map(a=>`<div><span class="k">${a[1]}</span><div style="white-space:pre-wrap">${esc(c[a[0]])}</div></div>`).join('')}</div></div>`:''}
- <div class="sh-sec"><h4>Día por día</h4><div class="tablewrap sh-table"><table><thead><tr><th>Día</th><th></th><th>Hora</th><th>Sesión</th><th class="r" title="Parecido al partido">Esp.</th><th class="r">Min</th></tr></thead><tbody>${rows.map(r=>r.m?`<tr class="sh-match"><td><b>${DOW[parse(r.d).getDay()]} ${fd(r.d)}</b></td><td>MD</td><td class="num">${esc(r.m.time||'')}</td><td colspan="3"><b>Partido vs ${esc(r.m.rival)}</b>${r.m.venue?' · '+esc(r.m.venue):''}</td></tr>`:r.ss.length?r.ss.map((s,i)=>`<tr><td>${i?'':`<b>${DOW[parse(r.d).getDay()]} ${fd(r.d)}</b>`}</td><td>${i?'':esc(r.code)}</td><td class="num">${esc(s.time||'')}</td><td>${s.cancel?`<b>Suspendida</b> · <s>${esc(s.type||'Sesión')}</s> (${esc(cxShort(s).toLowerCase())})`:`<b>N° ${r.NUM[s.id]} · ${esc(s.type||'Sesión')}</b>`}${!s.cancel&&s.focus?`<div style="color:var(--muted)">${esc(s.focus)}</div>`:''}</td><td class="r num">${!s.cancel&&sessSpec(s)?nf1(sessSpec(s).v):''}</td><td class="r num">${sessDuration(s)||''}</td></tr>`).join(''):`<tr><td><b>${DOW[parse(r.d).getDay()]} ${fd(r.d)}</b></td><td>${esc(r.code)}</td><td></td><td style="color:var(--muted)">Libre</td><td></td><td></td></tr>`).join('')}</tbody></table></div>${(()=>{const L=rows.flatMap(r=>r.ss).filter(s=>!s.cancel).map(sessSpec).filter(Boolean);if(!L.length)return '';const mn=L.reduce((a,x)=>a+x.min,0);return `<p style="margin:6px 0 0;font-size:14px">Especificidad de la semana: <b>${nf1(L.reduce((a,x)=>a+x.v*x.min,0)/mn)} de 10</b> <span class="g-sub">(promedio por minutos de tarea; 10 es el partido)</span></p>`})()}</div>`;
+ <div class="sh-sec"><h4>Día por día</h4><div class="tablewrap sh-table"><table><thead><tr><th>Día</th><th></th><th>Hora</th><th>Sesión</th><th class="r" title="Parecido al partido">Esp.</th><th class="r">Min</th></tr></thead><tbody>${rows.map(r=>r.m?`<tr class="sh-match"><td><b>${DOW[parse(r.d).getDay()]} ${fd(r.d)}</b></td><td>MD</td><td class="num">${esc(r.m.time||'')}</td><td colspan="3"><b>Partido vs ${esc(r.m.rival)}</b>${r.m.venue?' · '+esc(r.m.venue):''}</td></tr>`:r.ss.length?r.ss.map((s,i)=>`<tr><td>${i?'':`<b>${DOW[parse(r.d).getDay()]} ${fd(r.d)}</b>`}</td><td>${i?'':esc(r.code)}</td><td class="num">${esc(s.time||'')}</td><td>${s.cancel?`<b>Suspendida</b> · <s>${esc(s.type||'Sesión')}</s> (${esc(cxShort(s).toLowerCase())})`:`<b>N° ${r.NUM[s.id]} · ${esc(s.type||'Sesión')}</b>`}${!s.cancel&&s.focus?`<div style="color:var(--muted)">${esc(s.focus)}</div>`:''}</td><td class="r num">${!s.cancel&&sessSpec(s)?nf1(sessSpec(s).v):''}</td><td class="r num">${sessDuration(s)||''}</td></tr>`).join(''):`<tr><td><b>${DOW[parse(r.d).getDay()]} ${fd(r.d)}</b></td><td>${esc(r.code)}</td><td></td><td style="color:var(--muted)">Libre</td><td></td><td></td></tr>`).join('')}</tbody></table></div>${(()=>{const L=rows.flatMap(r=>r.ss).filter(s=>!s.cancel).map(sessSpec).filter(Boolean);if(!L.length)return '';const mn=L.reduce((a,x)=>a+x.min,0);return `<p style="margin:6px 0 0;font-size:14px">Especificidad de la semana: <b>${nf1(L.reduce((a,x)=>a+x.v*x.min,0)/mn)} de 10</b> <span class="g-sub">(promedio por minutos de tarea; 10 es el partido)</span></p>`})()}${(()=>{const ss=rows.flatMap(r=>r.ss).filter(s=>!s.cancel);const mt=ss.reduce((a,s)=>a+(isNum(s.meters)?+s.meters:0),0),mm=ss.reduce((a,s)=>a+(isNum(s.metMeters)?+s.metMeters:0),0);return mt||mm?`<p style="margin:4px 0 0;font-size:14px">Metros de la semana: <b>${mt.toLocaleString('es-AR')}</b> totales${mm?` · <b>${mm.toLocaleString('es-AR')}</b> metabólicos`:''}</p>`:''})()}</div>`;
  const txt=[`Microciclo ${microNum(c)} (${fd(c.start)} al ${fd(c.end)})${c.focus?'\n'+c.focus:''}`,...rows.map(r=>`${DOW[parse(r.d).getDay()]} ${fd(r.d)}${r.code?' · '+r.code:''}: `+(r.m?`Partido vs ${r.m.rival}${r.m.time?' '+r.m.time+' h':''}`:r.ss.length?r.ss.map(s=>s.cancel?`${s.type||'Sesión'} (suspendida)`:`${s.time?s.time+' h ':''}${s.type||'Sesión'}${s.focus?' ('+s.focus+')':''}`).join(' / '):'Libre'))].join('\n');
  openDoc(html,`<div class="wrap"><button class="btn ghost" type="button" data-act="docclose">← Volver</button><div class="tools"><a class="btn primary" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Enviar por WhatsApp</a><button class="btn" type="button" data-act="print">Descargar PDF</button></div></div>`);
 }
@@ -1511,7 +1516,8 @@ function taskPlayers(t){
  if(m)return +m[1]+ +m[2]+(m[3]?+m[3]:0);
  m=s.match(/(\d+)\s*jugadores/i);return m?+m[1]:0;
 }
-function taskArea(t){const m=String(t.space||'').match(/(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)/i);return m?parseFloat(m[1].replace(',','.'))*parseFloat(m[2].replace(',','.')):0}
+const dimArea=v=>{const m=String(v||'').match(/(\d+(?:[.,]\d+)?)\s*[x×*]\s*(\d+(?:[.,]\d+)?)/i);return m?parseFloat(m[1].replace(',','.'))*parseFloat(m[2].replace(',','.')):0};
+function taskArea(t){const a=dimArea(t.space);if(a)return a;const sp=clubSpace(t.space);return sp?dimArea(sp.size):0}
 function m2pp(t){const a=taskArea(t),n=taskPlayers(t);return a&&n?Math.round(a/n):0}
 const m2Tag=t=>{const v=m2pp(t);return v?`<div class="t-mat">≈ ${v} m² por jugador</div>`:''};
 function ssgMatch(v){let best=SSG[0],bd=1e9;SSG.forEach(x=>{const [a,b]=x.m2.split('–').map(Number);const d=Math.abs(v-(a+b)/2);if(d<bd){bd=d;best=x}});return best}
@@ -1861,7 +1867,7 @@ const attRangeName=()=>attRange==='custom'?`del ${attFrom?fdy(attFrom):'inicio'}
 function cxLine(){const L=S.sessions.filter(s=>s.cancel&&inAttRange(s));if(!L.length)return '';const g={};L.forEach(s=>{g[s.cancel]=(g[s.cancel]||0)+1});
  return `<p class="cx-line">Sesiones suspendidas en el período: <b>${L.length}</b> (${CX.filter(c=>g[c[0]]).map(c=>g[c[0]]+' '+c[3]).join(', ')}). <button class="linkbtn" type="button" data-act="tab" data-k="sessions">Ver</button></p>`}
 const ATT_CL={P:'ok',T:'amber',I:'warn',L:'mut'};const attCl=v=>v?(ATT_CL[v]||'acc'):'';
-const ATT_SH={P:'P',T:'T',I:'I',L:'L',JE:'E',JT:'Tr',JS:'Es',JP:'Pe',JV:'V',JN:'Se',JO:'O'};
+const ATT_SH={P:'P',D:'D',T:'T',I:'I',L:'L',JE:'E',JT:'Tr',JS:'Es',JP:'Pe',JV:'V',JN:'Se',JO:'O'};
 function attRows(ss){return sortedPlayers().map(p=>({p,c:attStats(p.id,ss)})).filter(r=>r.c.n).sort((a,b)=>(a.c.pct??101)-(b.c.pct??101))}
 function vAtt(){
  const opt=ATT_RANGES.map(([v,l])=>`<option value="${v}" ${attRange===v?'selected':''}>${l}</option>`).join('');
@@ -1876,7 +1882,7 @@ function vAtt(){
  let body;
  if(attView==='grilla'){const L=[...ss].sort((a,b)=>a.date.localeCompare(b.date)||(a.time||'').localeCompare(b.time||''));
   body=`<div class="tablewrap att-grid"><table><thead><tr><th class="ag-p">Jugador</th>${L.map(s=>`<th class="ag-d" title="${esc(s.type||'')}"><span>${DOW[parse(s.date).getDay()].slice(0,2)}</span><span class="num">${fd(s.date)}</span></th>`).join('')}<th class="r">%</th></tr></thead><tbody>${sortedPlayers().filter(p=>L.some(s=>attMap(s)[p.id])).map(p=>{const c=attStats(p.id,L);return `<tr><td class="ag-p"><button class="linkbtn" type="button" data-act="player" data-id="${p.id}">${esc(p.name)}</button></td>${L.map(s=>{const v=attMap(s)[p.id];return `<td class="ag-c">${v?`<span class="ag-dot ${attCl(v)}" title="${esc(fd(s.date)+' · '+(ATT_LABEL[v]||''))}">${ATT_SH[v]||''}</span>`:''}</td>`}).join('')}<td class="r"><span class="pill ${c.pct==null?'':c.pct>=85?'ok':c.pct>=70?'amber':'warn'}">${c.pct==null?'–':c.pct+'%'}</span></td></tr>`}).join('')}</tbody></table></div>
-  <div class="att-legend">${[['P','Presente'],['T','Tarde'],['E','Enfermedad'],['Tr','Trabajo'],['Es','Estudio'],['Pe','Permiso del CT'],['V','Viaje'],['Se','Selección'],['O','Otra justificada'],['I','Injustificada'],['L','Lesionado']].map(x=>`<span><span class="ag-dot ${attCl(Object.keys(ATT_SH).find(k=>ATT_SH[k]===x[0]))}">${x[0]}</span>${x[1]}</span>`).join('')}</div>`}
+  <div class="att-legend">${[['P','Presente'],['D','Diferenciado'],['T','Tarde'],['E','Enfermedad'],['Tr','Trabajo'],['Es','Estudio'],['Pe','Permiso del CT'],['V','Viaje'],['Se','Selección'],['O','Otra justificada'],['I','Injustificada'],['L','Lesionado']].map(x=>`<span><span class="ag-dot ${attCl(Object.keys(ATT_SH).find(k=>ATT_SH[k]===x[0]))}">${x[0]}</span>${x[1]}</span>`).join('')}</div>`}
  else body=`<div class="tablewrap"><table><thead><tr><th>Jugador</th><th class="r">Ses.</th><th class="r">Pres.</th><th class="r">Tarde</th><th class="r">Justif.</th><th class="r">Injust.</th><th class="r">Lesión</th><th class="r">%</th></tr></thead><tbody>
  ${rows.map(({p,c})=>{const jt=ATT.filter(a=>a[0][0]==='J'&&c[a[0]]).map(a=>a[1].replace('Justificada · ','')+': '+c[a[0]]).join(', ');return `<tr class="click" data-act="player" data-id="${p.id}"><td><span class="num" style="color:var(--muted)">${isNum(p.number)?+p.number:''}</span> ${esc(p.name)}</td>${cell(c.n)}${cell(c.P)}${c.T?`<td class="r num">${c.T}${c.late?` <span class="g-sub">(${c.late}')</span>`:''}</td>`:cell(0)}${c.J?`<td class="r num" title="${esc(jt)}">${c.J}<div class="g-sub" style="white-space:normal;font-size:11px">${esc(jt)}</div></td>`:cell(0)}${c.I?`<td class="r num" style="color:var(--warn);font-weight:600">${c.I}</td>`:cell(0)}${cell(c.L)}<td class="r"><span class="pill ${c.pct==null?'':c.pct>=85?'ok':c.pct>=70?'amber':'warn'}">${c.pct==null?'–':c.pct+'%'}</span></td></tr>`}).join('')}
  </tbody></table></div>`;
@@ -1901,7 +1907,7 @@ function attPdf(){const {ss,rows,cols}=attTableData();const keep=cols.filter((c,
 /* ficha del jugador */
 function playerAttHTML(id,as){
  const AS=sessOrder().filter(s=>!s.cancel&&hasAtt(s)&&attMap(s)[id]).reverse();if(!AS.length)return '<div style="color:var(--muted)">Sin registros de asistencia.</div>';
- const first=attMap(AS[0])[id];let n=0;const pres=x=>x==='P'||x==='T';for(const s of AS){const v=attMap(s)[id];if(v==='L')continue;if(pres(v)===pres(first)||first==='L')n++;else break}
+ const first=attMap(AS[0])[id];let n=0;const pres=x=>isPres(x);for(const s of AS){const v=attMap(s)[id];if(v==='L')continue;if(pres(v)===pres(first)||first==='L')n++;else break}
  const streak=first==='L'?'':n===1?(pres(first)?'Vino a la última sesión':'Faltó a la última sesión'):pres(first)?`Vino a las últimas ${n} sesiones`:`Faltó a las últimas ${n} sesiones`;
  const abs=AS.filter(s=>isAbs(attMap(s)[id])).slice(0,5);const mo=today().slice(0,7);const lt=AS.filter(s=>s.date.slice(0,7)===mo&&attMap(s)[id]==='T');const ltm=lt.reduce((a,s)=>a+(s.late&&isNum(s.late[id])?+s.late[id]:0),0);
  return `<div class="mini">${[['Últimos 30 días',as.pct!=null?as.pct+' % ('+as.n+' sesiones)':'—'],['Racha',streak],['Tarde este mes',lt.length?lt.length+(ltm?` (${ltm} min)`:''):'']].filter(x=>x[1]).map(f=>`<div><span style="color:var(--muted)">${f[0]}</span><span>${esc(f[1])}</span></div>`).join('')}</div>
@@ -1916,7 +1922,7 @@ function confCounts(s){const scope=sGroup(s)?S.players.filter(p=>sGroup(s).inclu
 function confLine(s){const c=confCounts(s);if(!c.y&&!c.n)return '';return `<span class="conf-line">Confirmaron <b>${c.y}</b> · No vienen <b>${c.n}</b> · Sin responder ${c.q}</span>`}
 /* toma de asistencia rápida */
 function attDefault(p,s){const a=availability(p.id)[0];if(a==='Lesionado'||a==='Readaptación')return 'L';if(a==='Con permiso')return 'JP';if(a==='Enfermo')return 'JE';const c=confOf(p.id,s.date);if(confNo(c)){const w=CONF_WHY.find(x=>x[0]===confWhy(c));return w?w[1]:'JO'}return ''}
-const attGrp=v=>!v?'':v==='P'||v==='T'||v==='L'?v:'A';
+const attGrp=v=>!v?'':isPres(v)||v==='L'?v:'A';
 function attExtra(v,late,c){
  if(attGrp(v)==='A')return `<select data-reason aria-label="Motivo">${ATT.filter(a=>a[0][0]==='J'||a[0]==='I').map(a=>`<option value="${a[0]}" ${a[0]===v?'selected':''}>${a[1]}</option>`).join('')}</select>`;
  if(v==='T')return `<input data-late type="number" inputmode="numeric" min="1" max="180" value="${esc(late??'')}" placeholder="Minutos tarde (opcional)">`;
@@ -1925,7 +1931,7 @@ function attExtra(v,late,c){
 function attRowHTML(p,s,v,late){const c=confOf(p.id,s.date);const av=availability(p.id);
  const tags=`${av[0]!=='Disponible'?` <span class="pill ${av[1]}">${av[0]}</span>`:''}${c?(confNo(c)?` <span class="pill acc">Avisó que no viene${confWhy(c)?' · '+esc(confWhy(c).toLowerCase()):''}</span>`:` <span class="pill ok">Confirmó</span>`):''}`;
  return `<div class="att-row2" data-row-att="${p.id}"><div class="ar-nm"><span class="n">${isNum(p.number)?+p.number:''}</span><span class="nm">${esc(p.name)}${tags}${c&&c.note?`<span class="g-sub" style="display:block">${esc(c.note)}</span>`:''}</span></div>
- <div class="ar-btns">${[['P','Presente'],['T','Tarde'],['A','Ausente'],['L','Lesión']].map(b=>`<button type="button" class="ab ab-${b[0]} ${attGrp(v)===b[0]?'on':''}" data-act="attv" data-v="${b[0]}">${b[1]}</button>`).join('')}</div>
+ <div class="ar-btns">${[['P','Presente'],['D','Dif.'],['T','Tarde'],['A','Ausente'],['L','Lesión']].map(b=>`<button type="button" class="ab ab-${b[0]} ${attGrp(v)===b[0]?'on':''}" data-act="attv" data-v="${b[0]}">${b[1]}</button>`).join('')}</div>
  <div class="ar-x">${attExtra(v,late,c)}</div><input type="hidden" data-att="${p.id}" value="${esc(v)}"></div>`}
 function attRowSet(row,g){const pid=row.dataset.rowAtt;const s=S.sessions.find(x=>x.id===(editing&&editing.id));const h=row.querySelector('[data-att]');const cur=h.value;
  let v=g;if(g==='A'){v=attGrp(cur)==='A'?cur:(()=>{const d=s?attDefault(pl(pid)||{id:pid},s):'';return attGrp(d)==='A'?d:'I'})()}
@@ -2136,7 +2142,7 @@ function sessOut(s){
 }
 function sessSummary(s){
  const m=attMap(s);if(!m||!Object.keys(m).length)return '';const v=Object.entries(m).filter(([id])=>pl(id));
- const pres=v.filter(([,x])=>x==='P'||x==='T'),late=v.filter(([,x])=>x==='T'),abs=v.filter(([,x])=>x!=='P'&&x!=='T'&&x!=='L'),inj=v.filter(([,x])=>x==='L');const base=v.length-inj.length;
+ const pres=v.filter(([,x])=>isPres(x)),late=v.filter(([,x])=>x==='T'),abs=v.filter(([,x])=>isAbs(x)),inj=v.filter(([,x])=>x==='L');const base=v.length-inj.length;
  const code=mdCode(s.date),rr=rpeRange(code);let cmp='';
  if(isNum(s.rpe)&&rr)cmp=+s.rpe>rr.hi?`<span class="pill amber">Más alto que lo previsto para ${code} (RPE ${esc(rr.txt)})</span>`:+s.rpe<rr.lo?`<span class="pill">Más bajo que lo previsto para ${code} (RPE ${esc(rr.txt)})</span>`:`<span class="pill ok">Dentro de lo previsto para ${code} (RPE ${esc(rr.txt)})</span>`;
  return `<div class="sh-sec sh-sum"><h3>Cómo salió</h3><div class="sh-meta">${[['Presentes',`${pres.length} de ${base}`],['Llegaron tarde',late.length?String(late.length):''],['Lesionados',inj.length?String(inj.length):''],['RPE del grupo',isNum(s.rpe)?String(+s.rpe):'Sin cargar'],['Duración',sessDuration(s)?sessDuration(s)+' min':''],['Carga',load(s)!=null?load(s).toLocaleString('es-AR'):'']].filter(x=>x[1]).map(x=>`<div><div class="k">${x[0]}</div><div class="v">${esc(x[1])}</div></div>`).join('')}</div>${cmp?`<div style="margin-top:8px">${cmp}</div>`:''}${abs.length?`<p style="margin:8px 0 0;font-size:14px"><b>Ausentes:</b> ${abs.map(([id,x])=>`${esc(plName(id))} (${esc((ATT_LABEL[x]||'').replace('Justificada · ','').toLowerCase())})`).join(', ')}</p>`:''}</div>`;
@@ -2144,7 +2150,7 @@ function sessSummary(s){
 function sessionSheet(s){
  const NUM=sessNums();const mc=microOf(s.date), ms=mesoOf(s.date);const tasks=sessTasks(s);const dur=sessDuration(s);
  const resp=memberName(s.by);const code=mdCode(s.date);const grp=sGroup(s);
- const meta=[['Fecha',longDate(s.date)],['Pasada del',s.movedFrom?longDate(s.movedFrom):''],['Hora',s.time?s.time+' h':''],['Día',code],['Tipo',s.type],['Duración',dur?dur+' min':''],['Espacio',s.space],['Para',grp?`Grupo de ${grp.length}: ${grp.map(plName).join(', ')}`:''],['Especificidad',(x=>x?`${nf1(x.v)} de 10${x.est?' (en parte estimada)':''}`:'')(sessSpec(s))],['Confirmaciones',!s.cancel&&s.date>=today()?(c=>c.y||c.n?`${c.y} vienen · ${c.n} no vienen · ${c.q} sin responder`:'')(confCounts(s)):''],['Microciclo',mc?`MC ${microNum(mc)}${mc.type?' · '+mc.type:''}`:''],['Mesociclo',ms?ms.name:''],['Responsable',resp]].filter(x=>x[1]);
+ const meta=[['Fecha',longDate(s.date)],['Pasada del',s.movedFrom?longDate(s.movedFrom):''],['Hora',s.time?s.time+' h':''],['Día',code],['Tipo',s.type],['Duración',dur?dur+' min':''],['Espacio',s.space],['Para',grp?`Grupo de ${grp.length}: ${grp.map(plName).join(', ')}`:''],['Metros',isNum(s.meters)||isNum(s.metMeters)?[isNum(s.meters)?(+s.meters).toLocaleString('es-AR')+' totales':'',isNum(s.metMeters)?(+s.metMeters).toLocaleString('es-AR')+' metabólicos':''].filter(Boolean).join(' · '):''],['Especificidad',(x=>x?`${nf1(x.v)} de 10${x.est?' (en parte estimada)':''}`:'')(sessSpec(s))],['Confirmaciones',!s.cancel&&s.date>=today()?(c=>c.y||c.n?`${c.y} vienen · ${c.n} no vienen · ${c.q} sin responder`:'')(confCounts(s)):''],['Microciclo',mc?`MC ${microNum(mc)}${mc.type?' · '+mc.type:''}`:''],['Mesociclo',ms?ms.name:''],['Responsable',resp]].filter(x=>x[1]);
  let lastPart=null;const total=tasks.reduce((a,t)=>a+(isNum(t.time)?+t.time:0),0);
  const out=!s.cancel&&!hasAtt(s)&&s.date>=today()?sessOut(s):[];const injOut=out.filter(o=>o.inj);
  return sheetHead('Hoja de sesión',s.cancel?null:NUM[s.id])
@@ -2864,6 +2870,18 @@ function openPlayerSeason(pid){const p=pl(pid);if(!p)return;closeModal();const X
  ${vp&&(vp.assigned||[]).includes(pid)?`<p style="font-size:14px">Plan de vacaciones: <b>${esc(vp.name)}</b>. Lo tiene en su link personal.</p>`:''}`,
  `<div class="wrap"><button class="btn ghost" type="button" data-act="docclose">← Volver</button><div class="tools"><a class="btn" href="https://wa.me/${waPhone(p.phone)}?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">WhatsApp</a><button class="btn primary" type="button" data-act="print">Descargar PDF</button></div></div>`)}
 
+/* ====================================================================
+   Espacios del club
+   ==================================================================== */
+const clubSpaces=()=>(Array.isArray(club.spaces)?club.spaces:[]).filter(x=>x&&x.name);
+function spaceNames(){const L=clubSpaces().map(x=>x.name);try{let dl=document.getElementById('dl_spaces');if(!dl){dl=document.createElement('datalist');dl.id='dl_spaces';document.body.appendChild(dl)}const html=L.map(o=>`<option value="${esc(o)}">`).join('');if(dl.innerHTML!==html)dl.innerHTML=html}catch(_){}return L}
+function clubSpace(v){const t=noAcc(String(v||'')).trim();if(!t)return null;const L=clubSpaces();return L.find(x=>noAcc(x.name)===t)||L.find(x=>t.includes(noAcc(x.name)))||null}
+function openSpaces(){const L=clubSpaces();const row=(x={})=>`<div class="sp-row" data-sp><input data-k="name" placeholder="Nombre (ej: Cancha 1)" value="${esc(x.name||'')}"><input data-k="where" placeholder="Dónde" value="${esc(x.where||'')}"><input data-k="use" placeholder="Para qué se usa" value="${esc(x.use||'')}"><input data-k="size" placeholder="Medidas (100x70)" value="${esc(x.size||'')}"><button type="button" class="btn ghost sm danger" data-act="sprow" aria-label="Quitar">✕</button></div>`;
+ $('#mTitle').textContent='Espacios del club';
+ $('#mBody').innerHTML=`<form class="form" id="spFrm" novalidate><p class="full g-sub" style="margin:0">Las medidas van en metros, largo por ancho (por ejemplo 100x70). Con eso, cuando en una tarea elegís el espacio, la app calcula los m² por jugador.</p><div class="full sp-list" id="spList">${(L.length?L:[{}]).map(row).join('')}</div><div class="full"><button type="button" class="btn sm" data-act="spadd">+ Agregar espacio</button></div><div class="formacts"><button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Guardar</button></div></form>`;
+ $('#spList').dataset.tpl=row();showModal()}
+function saveSpaces(){const L=[...document.querySelectorAll('[data-sp]')].map(r=>{const o={};r.querySelectorAll('[data-k]').forEach(i=>o[i.dataset.k]=i.value.trim().slice(0,80));return o}).filter(x=>x.name);saveClub({spaces:L},'Espacios guardados');closeModal();render()}
+
 /* ---------- eventos ---------- */
 document.addEventListener('click',e=>{
  document.querySelectorAll('details.more[open]').forEach(d=>{if(!d.contains(e.target))d.open=false});
@@ -2893,6 +2911,9 @@ document.addEventListener('click',e=>{
  else if(a==='tsbatopen'){closeDoc();const B=TBAT.find(x=>x[0]===b.dataset.k);TS={date:today(),tests:B?[...B[1]]:['CMJ'],vals:{},open:true};renderTestSheet();showModal()}
  /* pretemporada y cierre */
  else if(a==='seasclose')openClose();
+ else if(a==='spacesedit')openSpaces();
+ else if(a==='spadd'){const l=$('#spList');l.insertAdjacentHTML('beforeend',l.dataset.tpl);const r=l.lastElementChild;r&&r.querySelector('input').focus()}
+ else if(a==='sprow'){b.closest('[data-sp]').remove()}
  else if(a==='predate')openPreDate();
  else if(a==='vacnew')openVacPlan();
  else if(a==='vacmsg')openVacMsg();
@@ -3124,6 +3145,7 @@ document.addEventListener('submit',e=>{
  if(id==='gymLogFrm')return sendGymLog(e);
  if(id==='smFrm'){e.preventDefault();return saveModel(e.target)}
  if(id==='luFrm'){e.preventDefault();return saveLineup()}
+ if(id==='spFrm'){e.preventDefault();return saveSpaces()}
  if(id==='tagFrm'){e.preventDefault();return saveTag(e.target)}
  if(id==='pdFrm'){e.preventDefault();const d=$('#pd_d').value;if(d&&d<=today()){toast('Elegí una fecha futura.');return}saveClub({preStart:d||''},d?'Fecha guardada':'Fecha borrada');closeModal();render();return}
  if(id==='vacFrm'){e.preventDefault();return saveVacPlan()}
