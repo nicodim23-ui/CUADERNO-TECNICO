@@ -692,6 +692,16 @@ details.g-det h5{margin:0}
 .sr-lines{display:grid;gap:4px}.sr-lines div{min-height:58px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted)}
 @media print{#board{display:none!important}.mv-frame{display:none!important}}
 .sp-list{display:grid;gap:6px}.sp-row{display:grid;grid-template-columns:1.2fr 1fr 1.4fr .8fr auto;gap:6px}.sp-row input{min-width:0;border:1px solid var(--line);border-radius:8px;padding:7px 8px;background:var(--bg);font:inherit;font-size:14px}@media (max-width:640px){.sp-row{grid-template-columns:1fr 1fr}.sp-row input[data-k=name]{grid-column:1/-1}}
+.sm-ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px}.sm-ctl .fld{display:grid;gap:4px}.sm-ctl label{font-size:12px;color:var(--muted)}.sm-ctl select{border:1px solid var(--line);border-radius:8px;padding:7px 8px;background:var(--surface)}
+.sm-wrap{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:start;margin:10px 0}@media (max-width:720px){.sm-wrap{grid-template-columns:1fr}}
+.sm-svg{width:100%;max-width:520px;height:auto;display:block;border-radius:10px}
+.sm-legend{display:grid;gap:6px;font-size:14px}.sm-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:0;flex:none}
+.sm-slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px}
+.sm-slot{border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--surface);break-inside:avoid}.sm-slot.hole{border-color:var(--warn);background:color-mix(in srgb,var(--warn-soft) 45%,var(--surface))}.sm-slot.risk{border-color:var(--amber)}
+.sm-sh{margin-bottom:6px}.sm-p{display:flex;align-items:center;gap:6px;padding:5px 0;border-top:1px solid var(--line);flex-wrap:wrap}.sm-sh+.sm-p{border-top:0}
+.sm-n{flex:1;min-width:120px;display:grid}.sm-d{font-size:12px}.sm-st,.sm-add{border:1px solid var(--line);border-radius:8px;padding:5px 6px;background:var(--bg);font:inherit;font-size:13px;max-width:100%}
+.sm-b{display:flex;gap:2px}.sm-b .btn{padding:4px 8px;min-width:0}.sm-un{display:grid;gap:2px}
+@media print{.sm-b,.sm-ctl{display:none!important}.sm-st{border:0;appearance:none;-webkit-appearance:none;background:none;padding:0}}
 </style>
 </head>
 <body>
@@ -723,6 +733,6 @@ details.g-det h5{margin:0}
 <div id="big" hidden role="dialog" aria-label="Sesión en pantalla grande"></div>
 <div class="toast" id="toast" hidden></div>
 
-<script type="module" src="app.js?v=28"></script>
+<script type="module" src="app.js?v=29"></script>
 </body>
 </html>
