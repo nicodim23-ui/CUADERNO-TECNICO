@@ -2962,41 +2962,63 @@ const mmss2=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s
 
 /* ---------- 1. Test en vivo: 30-15 IFT y 1000 m ---------- */
 let LV=null,LVctx=null,LVwake=null;
-function lvBeep(f=880,d=.12,v=.35){try{if(!LVctx)LVctx=new (window.AudioContext||window.webkitAudioContext)();const t=LVctx.currentTime;const o=LVctx.createOscillator(),g=LVctx.createGain();o.type='square';o.frequency.value=f;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(LVctx.destination);o.start(t);o.stop(t+d+.02)}catch(_){}}
+// Sonido fuerte: osciladores cuadrados con compresor (sube el volumen percibido sin saturar)
+function lvAudio(){if(!LVctx){LVctx=new (window.AudioContext||window.webkitAudioContext)();try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(_){}
+ const c=LVctx.createDynamicsCompressor();c.threshold.value=-24;c.knee.value=4;c.ratio.value=10;c.attack.value=.002;c.release.value=.12;const m=LVctx.createGain();m.gain.value=1;c.connect(m);m.connect(LVctx.destination);LVctx._out=c}
+ try{LVctx.state==='suspended'&&LVctx.resume()}catch(_){}return LVctx}
+function lvTone(f,d,at=0,v=.95){try{const c=lvAudio();const t=c.currentTime+at;[1,1.006].forEach(x=>{const o=c.createOscillator(),g=c.createGain();o.type='square';o.frequency.setValueAtTime(f*x,t);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.006);g.gain.setValueAtTime(v,t+Math.max(.01,d-.03));g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(c._out);o.start(t);o.stop(t+d+.02)})}catch(_){}}
+const SND={
+ part:()=>lvTone(2300,.16),                                       // pitido parcial: cada 20 m
+ go:()=>lvTone(1600,.75),                                         // largada de la etapa
+ end:()=>{lvTone(1900,.13);lvTone(1400,.13,.17);lvTone(800,.7,.34)}, // fin de los 30 s: pi-pi-piiii descendente
+ cd:()=>lvTone(1100,.11),                                         // cuenta 3-2-1
+ hit:()=>lvTone(520,.07,0,.4)};
+const kmhTxt=v=>`${Math.floor(v)}${v%1?' coma cinco':''} kilómetros por hora`;
+function lvSay(txt,force){if(!(force||(LV&&LV.voice))||!window.speechSynthesis)return;try{const u=new SpeechSynthesisUtterance(txt);u.lang='es-AR';const vs=speechSynthesis.getVoices();const v=vs.find(x=>/^es[-_]AR/i.test(x.lang))||vs.find(x=>/^es[-_](419|US|MX)/i.test(x.lang))||vs.find(x=>/^es/i.test(x.lang));if(v)u.voice=v;u.rate=1.05;u.volume=1;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(_){}}
+function lvTest(){SND.part();setTimeout(SND.part,450);setTimeout(SND.end,1000);setTimeout(()=>lvSay('Etapa uno. '+kmhTxt(+($('#lv_s')||{}).value||8),$('#lv_v')?$('#lv_v').checked:true),2300);setTimeout(SND.go,5200)}
 function openLiveSetup(){closeModal();const ps=sortedPlayers();const inj=new Set(ps.filter(p=>['Lesionado','Readaptación'].includes(availability(p.id)[0])).map(p=>p.id));
  $('#mTitle').textContent='Tomar un test en vivo';
- $('#mBody').innerHTML=`<form class="form" id="lvFrm" novalidate><div class="fld full"><span class="lb">Test</span><div class="seg2"><label><input type="radio" name="lv_t" value="ift" checked><span>30-15 IFT</span></label><label><input type="radio" name="lv_t" value="1000"><span>Test de 1000 m</span></label></div><span class="hint">30-15: la app hace los pitidos (40 m ida y vuelta, 30 s corriendo y 15 s de pausa, arranca a 8 km/h y sube 0,5 por etapa). Tocás a cada jugador cuando no llega. 1000 m: cronómetro para todos y tocás a cada uno cuando llega.</span></div>
+ $('#mBody').innerHTML=`<form class="form" id="lvFrm" novalidate><div class="fld full"><span class="lb">Test</span><div class="seg2"><label><input type="radio" name="lv_t" value="ift" checked><span>30-15 IFT</span></label><label><input type="radio" name="lv_t" value="1000"><span>Test de 1000 m</span></label></div><span class="hint">30-15: la app hace los pitidos (40 m ida y vuelta, 30 s corriendo y 15 s de pausa, arranca a 8 km/h y sube 0,5 por etapa). Protocolo de Buchheit: el jugador queda afuera cuando no llega a la zona de 3 m tres veces seguidas y su resultado es la velocidad de la última etapa completa. 1000 m: cronómetro para todos y tocás a cada uno cuando llega.</span></div>
  <div class="fld"><label for="lv_d">Fecha</label><input id="lv_d" type="date" value="${today()}"></div><div class="fld"><label for="lv_s">Velocidad inicial (30-15)</label><select id="lv_s">${[8,8.5,9,9.5,10,10.5,11,12].map(v=>`<option value="${v}" ${v===8?'selected':''}>${nf(v)} km/h</option>`).join('')}</select></div>
  <div class="fld full"><span class="lb">Jugadores <button type="button" class="linkbtn" data-act="lvall">todos</button> · <button type="button" class="linkbtn" data-act="lvnone">ninguno</button></span><div class="lv-pick">${ps.map(p=>`<label class="chk"><input type="checkbox" name="lv_p" value="${p.id}" ${inj.has(p.id)?'':'checked'}> ${esc(p.name)}${inj.has(p.id)?' <span class="g-sub">(lesionado)</span>':''}</label>`).join('')}</div></div>
- <div class="formacts"><button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Empezar</button></div></form>`;showModal()}
+ <div class="fld full"><label class="chk"><input type="checkbox" id="lv_v" checked> Voz que anuncia la etapa y la velocidad</label><span class="hint">Volumen del celu al máximo y, en iPhone, sin modo silencio. Para un grupo grande conviene un parlante bluetooth. Probalo antes de empezar.</span><div><button type="button" class="btn sm" data-act="lvtest">Probar sonido</button></div></div>
+ <div class="formacts"><button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Empezar</button></div></form>`;showModal();try{window.speechSynthesis&&speechSynthesis.getVoices()}catch(_){}}
 function lvStart(){const kind=(document.querySelector('input[name=lv_t]:checked')||{}).value||'ift';const ids=[...document.querySelectorAll('input[name=lv_p]:checked')].map(i=>i.value);if(!ids.length){toast('Elegí al menos un jugador.');return}
- LV={kind,date:$('#lv_d').value||today(),v0:+$('#lv_s').value||8,ids,res:{},on:false,t0:0,pausedAt:0,acc:0,timer:0,lastBeep:-1,stage:1,phase:'ready'};closeModal();lvBeep(660,.05,.01);
+ LV={kind,date:$('#lv_d').value||today(),v0:+$('#lv_s').value||8,voice:$('#lv_v')?$('#lv_v').checked:true,ids,res:{},on:false,started:false,t0:0,acc:0,timer:0,lastBeep:0,key:'',cdk:'',said:'',order:[]};closeModal();lvAudio();
  try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>LVwake=w).catch(()=>{})}catch(_){}
  let ov=$('#live');if(!ov){ov=document.createElement('div');ov.id='live';ov.setAttribute('role','dialog');ov.setAttribute('aria-label','Test en vivo');document.body.appendChild(ov)}ov.hidden=false;lvRender()}
-// 30-15: devuelve etapa, fase y tiempo dentro de la fase para un tiempo t (s) desde el inicio
-function iftAt(t){const per=45;const st=Math.floor(t/per)+1;const r=t-(st-1)*per;return {st,run:r<30,r,left:r<30?30-r:45-r}}
+// 30-15: etapa, fase y tiempo dentro de la fase para un tiempo t (s). t negativo = cuenta previa.
+function iftAt(t){if(t<0)return {prep:true,st:1,run:false,r:0,left:-t};const per=45;const st=Math.floor(t/per)+1;const r=t-(st-1)*per;return {st,run:r<30,r,left:r<30?30-r:45-r}}
 const iftV=st=>LV.v0+(st-1)*0.5;
 function lvElapsed(){return LV.on?(performance.now()-LV.t0)/1000+LV.acc:LV.acc}
 function lvTick(){if(!LV||!LV.on)return;const t=lvElapsed();
+ const cd=(left,tag)=>{if(left<=3.02&&left>0.05){const k=tag+':'+Math.ceil(left);if(k!==LV.cdk){LV.cdk=k;SND.cd()}}};
  if(LV.kind==='ift'){const a=iftAt(t);
-  if(a.st!==LV.stage||a.run!==(LV.phase==='run')){LV.stage=a.st;LV.phase=a.run?'run':'rest';if(a.run){lvBeep(1200,.5);LV.lastBeep=-1}else{lvBeep(500,.5)}}
-  if(a.run){const ms=iftV(a.st)/3.6;const every=20/ms;const k=Math.floor(a.r/every);if(k>LV.lastBeep&&a.r>0.3){LV.lastBeep=k;lvBeep(880,.1)}}
-  else if(a.left<=3.05&&Math.ceil(a.left)!==LV.cd){LV.cd=Math.ceil(a.left);lvBeep(660,.08)}
- }
+  if(a.prep)cd(a.left,'prep');
+  else{const key=a.st+(a.run?'r':'p');
+   if(key!==LV.key){const first=!LV.key;LV.key=key;if(a.run){SND.go();LV.lastBeep=0}else if(!first)SND.end()}
+   if(a.run){const every=20/(iftV(a.st)/3.6);const k=Math.floor(a.r/every);if(k>LV.lastBeep&&k*every<29.5){LV.lastBeep=k;SND.part()}}
+   else{if(a.left<=11&&LV.said!==a.st){LV.said=a.st;lvSay(`Etapa ${a.st+1}. ${kmhTxt(iftV(a.st+1))}`)}cd(a.left,'p'+a.st)}}
+ }else if(t<0)cd(-t,'prep');else if(LV.key!=='go'){LV.key='go';SND.go()}
  lvPaint();LV.timer=requestAnimationFrame(lvTick)}
 function lvPaint(){const box=$('#lvClock');if(!box)return;const t=lvElapsed();
- if(LV.kind==='ift'){const a=iftAt(t);box.innerHTML=`<div class="lv-ph ${a.run?'run':'rest'}">${LV.on||LV.acc?(a.run?'CORRER':'PAUSA'):'LISTO'}</div><div class="lv-big num">${Math.ceil(a.left)}</div><div class="lv-sub">Etapa <b class="num">${a.st}</b> · <b class="num">${nf(iftV(a.st))}</b> km/h · ${mmss2(t)}</div>`}
- else box.innerHTML=`<div class="lv-ph run">${LV.on?'CORRIENDO':LV.acc?'PAUSADO':'LISTO'}</div><div class="lv-big num">${mmss2(t)}</div><div class="lv-sub">${Object.keys(LV.res).length} de ${LV.ids.length} llegaron</div>`}
+ if(t<0){box.innerHTML=`<div class="lv-ph rest">PREPARADOS</div><div class="lv-big num">${Math.ceil(-t)}</div><div class="lv-sub">${LV.kind==='ift'?`Etapa <b class="num">1</b> · <b class="num">${nf(iftV(1))}</b> km/h`:'Test de 1000 m'}</div>`;return}
+ if(LV.kind==='ift'){const a=iftAt(t);box.innerHTML=`<div class="lv-ph ${a.run?'run':'rest'}">${LV.started?(a.run?'CORRER':'PAUSA'):'LISTO'}</div><div class="lv-big num">${Math.ceil(a.left)}</div><div class="lv-sub">${a.run||!LV.started?`Etapa <b class="num">${a.st}</b> · <b class="num">${nf(iftV(a.st))}</b> km/h`:`Próxima: etapa <b class="num">${a.st+1}</b> · <b class="num">${nf(iftV(a.st+1))}</b> km/h`} · ${mmss2(t)}</div>`}
+ else box.innerHTML=`<div class="lv-ph run">${LV.on?'CORRIENDO':LV.started?'PAUSADO':'LISTO'}</div><div class="lv-big num">${mmss2(t)}</div><div class="lv-sub">${Object.keys(LV.res).length} de ${LV.ids.length} llegaron</div>`}
 function lvRender(){const ov=$('#live');if(!ov||!LV)return;const left=LV.ids.filter(id=>!(id in LV.res));const done=LV.ids.filter(id=>id in LV.res);
- ov.innerHTML=`<div class="lv-top"><b>${LV.kind==='ift'?'30-15 IFT':'Test de 1000 m'}</b><span class="tools"><button class="btn sm" type="button" data-act="lvplay">${LV.on?'Pausa':LV.acc?'Seguir':'Empezar'}</button><button class="btn sm" type="button" data-act="lvend">${left.length?'Terminar':'Ver resultados'}</button><button class="btn ghost sm" type="button" data-act="lvexit">Salir</button></span></div>
+ ov.innerHTML=`<div class="lv-top"><b>${LV.kind==='ift'?'30-15 IFT':'Test de 1000 m'}</b><span class="tools"><button class="btn sm" type="button" data-act="lvplay">${LV.on?'Pausa':LV.started?'Seguir':'Empezar'}</button><button class="btn sm" type="button" data-act="lvend">${left.length?'Terminar':'Ver resultados'}</button><button class="btn ghost sm" type="button" data-act="lvexit">Salir</button></span></div>
  <div class="lv-clock" id="lvClock"></div>
- <p class="lv-hint">${LV.kind==='ift'?'Tocá al jugador cuando no llega a la zona a tiempo. Si lo tocás en la pausa, se le cuenta la etapa que terminó.':'Tocá a cada jugador cuando cruza la llegada.'}</p>
+ <p class="lv-hint">${LV.kind==='ift'?'Tocá al jugador cuando no llega a la zona de 3 m por tercera vez seguida. Si lo tocás en la pausa, se le cuenta la etapa que terminó.':'Tocá a cada jugador cuando cruza la llegada.'}</p>
  <div class="lv-grid">${left.map(id=>`<button type="button" class="lv-p" data-act="lvhit" data-id="${id}">${esc(plName(id))}</button>`).join('')}</div>
  ${done.length?`<div class="lv-done"><b>Resultados</b>${done.map(id=>`<span class="pill acc">${esc(plName(id))}: ${LV.kind==='ift'?nf(LV.res[id])+' km/h':mmss2(LV.res[id])}</span>`).join(' ')}<button type="button" class="linkbtn" data-act="lvundo">deshacer el último</button></div>`:''}`;lvPaint()}
-function lvHit(id){if(!LV)return;const t=lvElapsed();if(!LV.on&&!LV.acc){toast('Primero tocá Empezar.');return}
+function lvHit(id){if(!LV)return;const t=lvElapsed();if(!LV.started){toast('Primero tocá Empezar.');return}if(t<0){toast('Todavía no largó.');return}
  if(LV.kind==='ift'){const a=iftAt(t);const v=a.run?iftV(a.st)-0.5:iftV(a.st);LV.res[id]=Math.max(LV.v0-0.5,v)}else LV.res[id]=Math.round(t);
- LV.order=(LV.order||[]).concat(id);lvBeep(440,.06);lvRender()}
-function lvToggle(){if(!LV)return;if(LV.on){LV.acc=lvElapsed();LV.on=false;cancelAnimationFrame(LV.timer)}else{try{LVctx&&LVctx.resume&&LVctx.resume()}catch(_){}LV.t0=performance.now();LV.on=true;if(!LV.acc){LV.stage=1;LV.phase='run';lvBeep(1200,.5);LV.lastBeep=-1}LV.timer=requestAnimationFrame(lvTick)}lvRender()}
+ LV.order=(LV.order||[]).concat(id);SND.hit();lvRender()}
+function lvToggle(){if(!LV)return;lvAudio();
+ if(LV.on){LV.acc=lvElapsed();LV.on=false;cancelAnimationFrame(LV.timer);try{window.speechSynthesis&&speechSynthesis.cancel()}catch(_){}}
+ else{if(!LV.started){LV.started=true;LV.acc=LV.kind==='ift'?-8:-4;lvSay(LV.kind==='ift'?`Etapa uno. ${kmhTxt(iftV(1))}. Preparados.`:'Test de mil metros. Preparados.')}
+  LV.t0=performance.now();LV.on=true;LV.timer=requestAnimationFrame(lvTick)}
+ lvRender()}
 function lvEnd(){if(!LV)return;if(LV.on)lvToggle();const L=LV.ids.filter(id=>id in LV.res);const name=LV.kind==='ift'?'30-15 IFT':'Test de 1000 m';
  $('#live').innerHTML=`<div class="lv-top"><b>Resultados · ${name}</b><span class="tools"><button class="btn ghost sm" type="button" data-act="lvback">Volver al test</button><button class="btn ghost sm" type="button" data-act="lvexit">Salir sin guardar</button></span></div>
  <div class="lv-res"><p class="g-sub">Revisá y corregí antes de guardar. ${LV.kind==='ift'?'Valor en km/h (la velocidad de la última etapa completa).':'Tiempo en minutos:segundos; al lado, la velocidad media.'}</p>
@@ -3007,7 +3029,7 @@ function lvSave(){if(!LV)return;const now=new Date().toISOString();let n=0,bad=0
  document.querySelectorAll('[data-lvres]').forEach(i=>{const raw=i.value.trim();let v=LV.kind==='ift'?parseFloat(raw.replace(',','.')):parseT(raw);if(v==null||isNaN(v)||v<=0){bad++;return}
   setDoc(doc(collection(db,'tests')),{date:LV.date,player:i.dataset.lvres,test:name,value:v,unit:LV.kind==='ift'?'km/h':'s',notes:'Tomado en vivo con la app',by:me.uid,at:now}).catch(err=>toast(errMsg(err)));n++});
  if(bad){toast('Hay resultados que no se entienden. Revisalos.');return}lvExit();toast(`${n} resultado${n===1?'':'s'} guardado${n===1?'':'s'} en Tests`)}
-function lvExit(){if(LV){cancelAnimationFrame(LV.timer)}LV=null;try{LVwake&&LVwake.release()}catch(_){}LVwake=null;const ov=$('#live');if(ov){ov.hidden=true;ov.innerHTML=''}}
+function lvExit(){if(LV){cancelAnimationFrame(LV.timer)}try{window.speechSynthesis&&speechSynthesis.cancel()}catch(_){}LV=null;try{LVwake&&LVwake.release()}catch(_){}LVwake=null;const ov=$('#live');if(ov){ov.hidden=true;ov.innerHTML=''}}
 
 /* ---------- 2. Goles del partido: minuto, origen y tramo ---------- */
 const GORIG=['Ataque construido','Ataque directo','Contraataque','Córner','Tiro libre','Penal','Tiro de media distancia','Error del rival','Otro'];
@@ -3192,6 +3214,7 @@ document.addEventListener('click',e=>{
  else if(a==='seasclose')openClose();
  else if(a==='smopen'){e.stopPropagation();openSquadMap()}
  else if(a==='lvopen')openLiveSetup();
+ else if(a==='lvtest')lvTest();
  else if(a==='lvall'||a==='lvnone')document.querySelectorAll('input[name=lv_p]').forEach(i=>i.checked=a==='lvall');
  else if(a==='lvplay')lvToggle();
  else if(a==='lvhit')lvHit(b.dataset.id);
